@@ -682,3 +682,16 @@ __marimo__/
 # Generated using ignr.py - github.com/Antrikshy/ignr.pydatabase.db
 
 database.db
+
+/vendor/
+/database/*.sqlite*
+!/.env.example
+
+# Local credentials, database exports and legacy bot reference
+.env.*
+!.env.example
+/backup-postgres-*.sql
+/backup-postgress/
+/task_manager_bot (Cópia)/
+/a.out
+/storage/logs/*.log

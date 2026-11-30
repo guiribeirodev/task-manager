@@ -1,7 +1,15 @@
 .git
-.pytest_cache
-.ruff_cache
-.venv
 .env
-database.db
-
+.env.*
+vendor
+database/*.sqlite*
+storage/logs/*.log
+bootstrap/cache/*.php
+**/.git
+**/.env
+**/.env.*
+**/.venv
+backup-postgres-*.sql
+backup-postgress
+task_manager_bot (Cópia)
+a.out

@@ -1,7 +1,11 @@
 #!/bin/sh
+set -eu
 
-# Executa as migrações do banco de dados
-uv run --no-sync alembic upgrade head
+if [ "${DB_CONNECTION:-sqlite}" = "sqlite" ]; then
+    sqlite_path="${DB_DATABASE:-/app/database/database.sqlite}"
+    mkdir -p "$(dirname "$sqlite_path")"
+    touch "$sqlite_path"
+fi
 
-# Inicia a aplicação
-uv run --no-sync uvicorn --host 0.0.0.0 --port 8000 fast_zero.app:app
+php artisan migrate --force --no-interaction
+exec php artisan serve --host=0.0.0.0 --port=8000 --no-reload

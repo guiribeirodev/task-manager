@@ -9,27 +9,43 @@ services:
       POSTGRES_PASSWORD: app_password
     ports:
       - "5432:5432"
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "app_user", "-d", "app_db"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
 
   fastzero_app:
     build:
       context: .
-    image: fastzero_app
-    entrypoint: ["sh", "./entrypoint.sh"]
     ports:
       - "8000:8000"
     depends_on:
-      - fastzero_database
+      fastzero_database:
+        condition: service_healthy
     environment:
-      DATABASE_URL: postgresql+psycopg://app_user:app_password@fastzero_database:5432/app_db
+      APP_ENV: production
+      DB_CONNECTION: pgsql
+      DB_HOST: fastzero_database
+      DB_DATABASE: app_db
+      DB_USERNAME: app_user
+      DB_PASSWORD: app_password
+      BOT_KEY: "${BOT_KEY:?Defina BOT_KEY no arquivo .env}"
 
-  task_manager_bot:
+  telegram_bot:
+    profiles: ["telegram"]
     build:
       context: .
-    environment:
-      BOT_TOKEN: ${BOT_TOKEN}
-      API_URL: http://fastzero_app:8000
+    entrypoint: ["php", "bot/poll.php"]
+    restart: unless-stopped
     depends_on:
       - fastzero_app
+    environment:
+      API_URL: http://fastzero_app:8000
+      BOT_KEY: "${BOT_KEY:?Defina BOT_KEY no arquivo .env}"
+      BOT_TOKEN: "${BOT_TOKEN:-}"
+      TELEGRAM_USER_ID: "${TELEGRAM_USER_ID:-}"
+      BOT_TIMEZONE: "${BOT_TIMEZONE:-America/Sao_Paulo}"
 
 volumes:
   pgdata:

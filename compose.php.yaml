@@ -1,0 +1,38 @@
+name: task-manager-php
+
+services:
+  api:
+    build:
+      context: .
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    environment:
+      APP_ENV: production
+      APP_DEBUG: "false"
+      DB_CONNECTION: sqlite
+      DB_DATABASE: /app/database/database.sqlite
+      BOT_KEY: "${BOT_KEY:?Defina BOT_KEY no arquivo .env}"
+    volumes:
+      - ./database:/app/database:Z
+    healthcheck:
+      test: ["CMD", "php", "-r", "exit(@file_get_contents('http://127.0.0.1:8000/') === false ? 1 : 0);"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 15s
+
+  bot:
+    build:
+      context: .
+    entrypoint: ["php", "bot/poll.php"]
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      API_URL: http://api:8000
+      BOT_KEY: "${BOT_KEY:?Defina BOT_KEY no arquivo .env}"
+      BOT_TOKEN: "${BOT_TOKEN:?Defina BOT_TOKEN no arquivo .env}"
+      TELEGRAM_USER_ID: "${TELEGRAM_USER_ID:?Defina TELEGRAM_USER_ID no arquivo .env}"
+      BOT_TIMEZONE: "${BOT_TIMEZONE:-America/Sao_Paulo}"

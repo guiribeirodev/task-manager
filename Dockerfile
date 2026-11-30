@@ -1,16 +1,18 @@
-FROM python:3.14-slim
-COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
+FROM php:8.4-cli-bookworm
 
-ENV UV_COMPILE_BYTECODE=1 \
-    UV_LINK_MODE=copy
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libpq-dev libsqlite3-dev unzip \
+    && docker-php-ext-install pdo_pgsql pdo_sqlite \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY --from=composer:2 /usr/bin/composer /usr/local/bin/composer
 
 WORKDIR /app
-
-COPY pyproject.toml uv.lock ./
-RUN uv sync --frozen --no-dev --no-install-project
+COPY composer.json composer.lock ./
+RUN composer install --no-dev --no-interaction --prefer-dist --no-progress --no-autoloader
 
 COPY . .
-RUN uv sync --frozen --no-dev
+RUN composer dump-autoload --no-dev --optimize
 
 EXPOSE 8000
-CMD ["uv", "run", "--no-sync", "uvicorn", "--host", "0.0.0.0", "fast_zero.app:app"]
+ENTRYPOINT ["sh", "./entrypoint.sh"]
