@@ -41,11 +41,11 @@ echo "Fluxo guiado passou.\n";
 
 $todayHistory = [];
 $todayStack = HandlerStack::create(new MockHandler([
-    new Response(200, [], '{"todos":[]}'),
+    new Response(200, [], '{"todos":[{"id":20,"title":"Tarefa finalizada","state":"done","recurrence":"none"}]}'),
     new Response(200, [], json_encode(['habits' => array_map(fn ($id) => [
         'id' => $id, 'title' => "Hábito {$id}", 'description' => '',
-        'status' => 'pending', 'recurrence' => 'daily',
-    ], range(1, 12))])),
+        'status' => $id === 13 ? 'done' : 'pending', 'recurrence' => 'daily',
+    ], range(1, 13))])),
 ]));
 $todayStack->push(Middleware::history($todayHistory));
 $todayBot = Nutgram::fake();
@@ -60,4 +60,13 @@ foreach (range(1, 12) as $id) {
         throw new RuntimeException("Hábito {$id} ausente no /hoje.");
     }
 }
-echo "Agenda de hoje inclui todos os hábitos retornados pela API.\n";
+$completed = array_values(array_filter($texts, fn ($text) => str_starts_with($text, 'Concluídos — ')));
+if (count($completed) !== 1 || !str_contains($completed[0], "• Tarefa #20 Tarefa finalizada\n• Hábito #13 Hábito 13")) {
+    throw new RuntimeException('/hoje deve agrupar tarefas e hábitos concluídos em uma mensagem.');
+}
+foreach ($texts as $text) {
+    if ($text !== $completed[0] && (str_contains($text, 'Tarefa finalizada') || str_contains($text, 'Hábito 13'))) {
+        throw new RuntimeException('Itens concluídos não devem gerar mensagens individuais.');
+    }
+}
+echo "Agenda de hoje exibe hábitos em aberto e agrupa os itens concluídos.\n";

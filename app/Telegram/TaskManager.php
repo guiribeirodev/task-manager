@@ -105,9 +105,7 @@ final class TaskManager
                 case '/todo': case '/addtodo': case '/criar': $this->begin($bot, 'todos'); break;
                 case '/novohabito': case '/addhabit': case '/criar_habito': $this->begin($bot, 'habits'); break;
                 case '/hoje':
-                    $date = $this->today();
-                    $this->view($bot, 'todos', $date);
-                    $this->view($bot, 'habits', $date);
+                    $this->view($bot, 'todos', $this->today(), 'habits');
                     break;
                 case '/agenda': case '/schedule': case '/amanha': case '/amanhã': case '/data': case '/list': case '/todos':
                     $this->view($bot, 'todos', $this->date(in_array($command, ['/amanha', '/amanhã']) ? 'amanhã' : $args)); break;
@@ -117,7 +115,7 @@ final class TaskManager
                 case '/habito_checkin':
                     [$id, $status, $notes] = array_pad(preg_split('/\s+/', $args, 3), 3, '');
                     $this->own('habits', (int) $id);
-                    if (!in_array($status ?: 'done', ['done', 'missed', 'skipped'], true)) throw new \InvalidArgumentException('Use done, missed ou skipped.');
+                    if (!in_array($status ?: 'done', ['done', 'pending', 'missed', 'skipped'], true)) throw new \InvalidArgumentException('Use done, pending, missed ou skipped.');
                     $this->request('POST', "habits/{$id}/checkin", ['status' => $status ?: 'done', 'notes' => $notes ?: null, 'date' => $this->today()]);
                     $this->send($bot, 'Check-in registrado.'); break;
                 case '/todo_delete': case '/habito_delete':
@@ -147,27 +145,48 @@ final class TaskManager
 
     private function help(Nutgram $bot): void
     {
-        $this->send($bot, "/agenda [data], /hoje, /amanha, /list, /todos\n/todo, /addtodo, /criar — criação guiada\n/todo_edit ID | título | descrição | estado (null mantém o campo)\n/todo_delete ID\n/habitos [data], /meushabitos\n/novohabito, /addhabit\n/habito_stats ID\n/habito_checkin ID [done|missed|skipped] [notas]\n/habito_delete ID\n/users, /cancel, /help", [[['Agenda', 'view:todos:'.$this->today()], ['Hábitos', 'view:habits:'.$this->today()]], [['Nova tarefa', 'new:todos'], ['Novo hábito', 'new:habits']]]);
+        $this->send($bot, "/agenda [data], /hoje, /amanha, /list, /todos\n/todo, /addtodo, /criar — criação guiada\n/todo_edit ID | título | descrição | estado (null mantém o campo)\n/todo_delete ID\n/habitos [data], /meushabitos\n/novohabito, /addhabit\n/habito_stats ID\n/habito_checkin ID [done|pending|missed|skipped] [notas]\n/habito_delete ID\n/users, /cancel, /help", [[['Agenda', 'view:todos:'.$this->today()], ['Hábitos', 'view:habits:'.$this->today()]], [['Nova tarefa', 'new:todos'], ['Novo hábito', 'new:habits']]]);
     }
 
-    private function view(Nutgram $bot, string $kind, string $date): void
+    private function view(Nutgram $bot, string $kind, string $date, string ...$additionalKinds): void
+    {
+        $completed = [];
+        foreach ([$kind, ...$additionalKinds] as $listKind) {
+            $completed = array_merge($completed, $this->sendDailyItems($bot, $listKind, $date));
+        }
+
+        if ($completed) {
+            $this->send($bot, "Concluídos — {$date}\n".implode("\n", $completed));
+        }
+    }
+
+    private function sendDailyItems(Nutgram $bot, string $kind, string $date): array
     {
         $endpoint = $kind === 'todos' ? 'todos/schedule' : 'habits/daily';
         $items = $this->request('GET', $endpoint, ['date' => $date, 'telegram_id' => $this->userId])[$kind];
         $this->send($bot, ($kind === 'todos' ? 'Tarefas' : 'Hábitos').' — '.$date);
+        $completed = [];
         foreach ($items as $item) {
             $status = $item['state'] ?? $item['status'];
+            if ($status === 'done') {
+                $label = $kind === 'todos' ? 'Tarefa' : 'Hábito';
+                $completed[] = "• {$label} #{$item['id']} {$item['title']}";
+                continue;
+            }
+
             $text = "#{$item['id']} {$item['title']}\n".($item['description'] ?? '')."\n{$status} · {$item['recurrence']}";
             if ($item['is_recurring_occurrence'] ?? false) $text .= ' · ocorrência recorrente';
             $action = $kind === 'todos' ? 'task' : 'check';
-            $this->send($bot, $text, [[[$status === 'done' ? 'Reabrir' : 'Concluir', "{$action}:{$item['id']}:{$date}"]], ...($kind === 'habits' ? [[['Detalhes', "detail:{$item['id']}"]]] : [])]);
+            $this->send($bot, $text, [[['Concluir', "{$action}:{$item['id']}:{$date}"]], ...($kind === 'habits' ? [[['Detalhes', "detail:{$item['id']}"]]] : [])]);
         }
-        if (!$items) $this->send($bot, 'Nenhum registro para esta data.');
+        if (count($items) === count($completed)) $this->send($bot, 'Nenhum item em aberto para esta data.');
         $base = new DateTimeImmutable($date);
         $this->send($bot, 'Navegar', [
             [['◀ Dia anterior', "view:{$kind}:".$base->modify('-1 day')->format('Y-m-d')], ['Hoje', "view:{$kind}:".$this->today()], ['Próximo dia ▶', "view:{$kind}:".$base->modify('+1 day')->format('Y-m-d')]],
             [['Escolher data', "picker:{$kind}:{$date}"], ['Criar', "new:{$kind}"]],
         ]);
+
+        return $completed;
     }
 
     private function allHabits(Nutgram $bot): void
